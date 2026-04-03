@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invoice Attachment Checker</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; min-height: 100vh; }
+  header { background: #0070d2; color: white; padding: 16px 24px; }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header p { font-size: 12px; opacity: 0.85; margin-top: 2px; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+  .card { background: white; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); padding: 24px; margin-bottom: 20px; }
+  .card h2 { font-size: 15px; font-weight: 600; color: #444; margin-bottom: 16px; }
+  label { display: block; font-size: 13px; font-weight: 500; color: #555; margin-bottom: 4px; }
+  input[type=text] { width: 100%; padding: 9px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; outline: none; transition: border .2s; }
+  input[type=text]:focus { border-color: #0070d2; box-shadow: 0 0 0 3px rgba(0,112,210,0.15); }
+  .row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .row .field { flex: 1; min-width: 200px; }
+  .btn { padding: 9px 20px; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .2s; white-space: nowrap; }
+  .btn-primary { background: #0070d2; color: white; }
+  .btn-primary:hover { background: #005fb2; }
+  .btn-primary:disabled { background: #99c5eb; cursor: not-allowed; }
+  .btn-secondary { background: #e8f0fe; color: #0070d2; }
+  .btn-secondary:hover { background: #d0e3fa; }
+  .btn-danger { background: #fde8e8; color: #c00; border: none; border-radius: 6px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #ccc; border-top-color: #0070d2; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .progress { font-size: 13px; color: #666; margin-top: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #0070d2; color: white; text-align: left; padding: 10px 12px; font-weight: 600; }
+  td { padding: 9px 12px; border-bottom: 1px solid #eee; vertical-align: middle; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  tr:hover td { background: #eef4fb; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+  .badge-ok { background: #e6f4ea; color: #1e7e34; }
+  .badge-mismatch { background: #fde8e8; color: #c00; }
+  .badge-na { background: #f0f0f0; color: #888; }
+  .tbl-wrap { overflow-x: auto; }
+  .summary { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .stat { background: #f0f4f8; border-radius: 8px; padding: 12px 20px; text-align: center; flex: 1; min-width: 100px; }
+  .stat-num { font-size: 26px; font-weight: 700; color: #0070d2; }
+  .stat-lbl { font-size: 12px; color: #666; margin-top: 2px; }
+  .stat-num.red { color: #c00; }
+  .stat-num.green { color: #1e7e34; }
+  .error { background: #fde8e8; color: #c00; padding: 12px 16px; border-radius: 6px; font-size: 13px; }
+  .success { background: #e6f4ea; color: #1e7e34; padding: 10px 14px; border-radius: 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .hidden { display: none; }
+  .export-row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
+  tfoot td { font-weight: 700; background: #eef4fb; border-top: 2px solid #0070d2; }
+  .login-wrap { text-align: center; padding: 20px 0; }
+  .login-btn { background: #0070d2; color: white; border: none; border-radius: 8px; padding: 14px 32px; font-size: 16px; font-weight: 600; cursor: pointer; transition: background .2s; }
+  .login-btn:hover { background: #005fb2; }
+  .login-sub { font-size: 12px; color: #888; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Invoice Attachment Checker</h1>
+  <p>Salesforce PSE — pse__Billing_Event_Item__c</p>
+</header>
+
+<div class="container">
+
+  <!-- Auth Card -->
+  <div class="card" id="authCard">
+    <h2>🔐 Salesforce Connection</h2>
+
+    <!-- Not logged in -->
+    <div id="loginSection">
+      <div class="login-wrap">
+        <button class="login-btn" onclick="startLogin()">🔑 Log in with Salesforce</button>
+        <div class="login-sub">You'll be redirected to Salesforce and back automatically</div>
+      </div>
+      <div id="authError" class="error hidden" style="margin-top:12px"></div>
+    </div>
+
+    <!-- Exchanging token -->
+    <div id="exchangingSection" class="hidden">
+      <span class="spinner"></span> &nbsp;Completing login…
+    </div>
+
+    <!-- Logged in -->
+    <div id="connectedSection" class="hidden">
+      <div class="success">
+        ✅ Connected to Salesforce
+        <button class="btn-danger" style="margin-left:auto" onclick="logout()">Disconnect</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Query Card -->
+  <div class="card">
+    <h2>🔎 Run Invoice Query</h2>
+    <div class="row">
+      <div class="field">
+        <label>Invoice Number</label>
+        <input type="text" id="invoiceNum" placeholder="e.g. INVNAVUS22197" onkeydown="if(event.key==='Enter')runQuery()">
+      </div>
+      <button class="btn btn-primary" id="runBtn" onclick="runQuery()" disabled>Run Query</button>
+    </div>
+    <div id="progress" class="progress hidden"></div>
+    <div id="queryError" class="error hidden" style="margin-top:12px"></div>
+  </div>
+
+  <!-- Results Card -->
+  <div class="card hidden" id="resultsCard">
+    <h2 id="resultsTitle">Results</h2>
+    <div class="summary" id="summaryStats"></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Billing Item ID</th>
+            <th>Expense ID</th>
+            <th>Expense Report Name</th>
+            <th>HasAttachment Flag</th>
+            <th>Actual Count</th>
+            <th>Match?</th>
+          </tr>
+        </thead>
+        <tbody id="resultsBody"></tbody>
+        <tfoot id="resultsFoot"></tfoot>
+      </table>
+    </div>
+    <div class="export-row">
+      <button class="btn btn-secondary" onclick="exportCSV()">⬇ Export CSV</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const CLIENT_ID    = '3MVG9kBt168mda_8bZd5OrPolo.3msc0R6MaTDsQDa4DWQJVEjQFWBfVV.Ao5zxW4NjhxDQEFVioe7P47XVOA';
+  const REDIRECT_URI = 'https://dbkaleris.github.io/invoice-checker';
+  const SF_ENV       = 'https://login.salesforce.com';
+  const API_VER      = 'v59.0';
+  const PROXY        = 'https://corsproxy.io/?';
+
+  let sessionId = '';
+  let instanceUrl = '';
+  let lastResults = [];
+
+  // ── ON PAGE LOAD — check for token in URL hash (implicit flow) ──
+  window.addEventListener('DOMContentLoaded', () => {
+    const hash = new URLSearchParams(window.location.hash.replace('#', ''));
+    const params = new URLSearchParams(window.location.search);
+
+    const token    = hash.get('access_token');
+    const instUrl  = hash.get('instance_url');
+    const error    = hash.get('error') || params.get('error');
+
+    if (error) {
+      showAuthError('Salesforce login error: ' + (hash.get('error_description') || params.get('error_description') || error));
+      return;
+    }
+
+    if (token) {
+      // Clear token from URL bar
+      window.history.replaceState({}, document.title, window.location.pathname);
+      sessionId   = token;
+      instanceUrl = decodeURIComponent(instUrl);
+      document.getElementById('loginSection').classList.add('hidden');
+      document.getElementById('connectedSection').classList.remove('hidden');
+      document.getElementById('runBtn').disabled = false;
+    }
+  });
+
+  // ── START LOGIN — redirect to Salesforce (implicit flow) ─────
+  function startLogin() {
+    const url = `${SF_ENV}/services/oauth2/authorize` +
+      `?response_type=token` +
+      `&client_id=${encodeURIComponent(CLIENT_ID)}` +
+      `&redirect_uri=${encodeURIComponent(REDIRECT_URI)}` +
+      `&prompt=login`;
+    window.location.href = url;
+  }
+
+  function logout() {
+    sessionId = ''; instanceUrl = '';
+    document.getElementById('connectedSection').classList.add('hidden');
+    document.getElementById('loginSection').classList.remove('hidden');
+    document.getElementById('runBtn').disabled = true;
+    document.getElementById('resultsCard').classList.add('hidden');
+  }
+
+  // ── QUERY ─────────────────────────────────────────────────────
+  async function runQuery() {
+    const inv = document.getElementById('invoiceNum').value.trim();
+    if (!inv) { alert('Please enter an invoice number.'); return; }
+
+    setProgress('Querying billing event items…');
+    document.getElementById('queryError').classList.add('hidden');
+    document.getElementById('resultsCard').classList.add('hidden');
+    document.getElementById('runBtn').disabled = true;
+
+    try {
+      const soql = `SELECT Id, pse__Expense__c, pse__Expense__r.pse__Expense_Report__r.Name, pse__Expense__r.HasAttachment__c FROM pse__Billing_Event_Item__c WHERE pse__Billing_Event__r.pse__Invoice_Number__c = '${inv}'`;
+      const data = await sfQuery(soql);
+
+      if (!data.records || data.records.length === 0) {
+        showQueryError('No records found for invoice: ' + inv);
+        return;
+      }
+
+      const items = data.records.map(r => ({
+        itemId: r.Id,
+        expenseId: r.pse__Expense__c || '',
+        expenseRptName: r.pse__Expense__r?.pse__Expense_Report__r?.Name || '—',
+        hasAttachment: r.pse__Expense__r?.HasAttachment__c,
+        attachCount: null
+      }));
+
+      for (let i = 0; i < items.length; i++) {
+        setProgress(`Checking attachments… (${i + 1} of ${items.length})`);
+        if (items[i].expenseId) {
+          const [classic, files] = await Promise.all([
+            sfQuery(`SELECT COUNT() FROM Attachment WHERE ParentId = '${items[i].expenseId}'`),
+            sfQuery(`SELECT COUNT() FROM ContentDocumentLink WHERE LinkedEntityId = '${items[i].expenseId}'`)
+          ]);
+          items[i].attachCount = (classic.totalSize || 0) + (files.totalSize || 0);
+        }
+      }
+
+      lastResults = items;
+      renderResults(items, inv);
+    } catch(e) {
+      showQueryError(e.message);
+    } finally {
+      setProgress('');
+      document.getElementById('runBtn').disabled = false;
+    }
+  }
+
+  async function sfQuery(soql) {
+    const url = `${instanceUrl}/services/data/${API_VER}/query?q=${encodeURIComponent(soql)}`;
+    const res = await fetch(PROXY + encodeURIComponent(url), {
+      headers: { Authorization: `Bearer ${sessionId}` }
+    });
+    const data = await res.json();
+    if (data.errorCode || (Array.isArray(data) && data[0]?.errorCode)) {
+      throw new Error(data.message || data[0]?.message || 'Query failed');
+    }
+    return data;
+  }
+
+  // ── RENDER ────────────────────────────────────────────────────
+  function renderResults(items, inv) {
+    document.getElementById('resultsTitle').textContent = `Results — ${inv} (${items.length} records)`;
+
+    const ok       = items.filter(i => i.attachCount !== null && (i.hasAttachment === true) === (i.attachCount > 0)).length;
+    const mismatch = items.filter(i => i.attachCount !== null && (i.hasAttachment === true) !== (i.attachCount > 0)).length;
+    const na       = items.filter(i => i.attachCount === null).length;
+    const total    = items.reduce((s, i) => s + (i.attachCount || 0), 0);
+
+    document.getElementById('summaryStats').innerHTML = `
+      <div class="stat"><div class="stat-num">${items.length}</div><div class="stat-lbl">Total Records</div></div>
+      <div class="stat"><div class="stat-num green">${ok}</div><div class="stat-lbl">OK</div></div>
+      <div class="stat"><div class="stat-num red">${mismatch}</div><div class="stat-lbl">Mismatches</div></div>
+      <div class="stat"><div class="stat-num">${na}</div><div class="stat-lbl">No Expense Linked</div></div>
+      <div class="stat"><div class="stat-num" style="color:#6f42c1">${total}</div><div class="stat-lbl">Total Attachments</div></div>
+    `;
+
+    const body = document.getElementById('resultsBody');
+    body.innerHTML = '';
+    let totalAttach = 0;
+
+    items.forEach((item, i) => {
+      const flagYes  = item.hasAttachment === true;
+      const hasFiles = item.attachCount > 0;
+      let badge = '';
+      if (item.attachCount === null) {
+        badge = '<span class="badge badge-na">N/A</span>';
+      } else if (flagYes === hasFiles) {
+        badge = '<span class="badge badge-ok">✓ OK</span>';
+      } else {
+        badge = '<span class="badge badge-mismatch">⚠ MISMATCH</span>';
+      }
+      if (item.attachCount) totalAttach += item.attachCount;
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${i + 1}</td>
+        <td><code style="font-size:11px">${item.itemId}</code></td>
+        <td><code style="font-size:11px">${item.expenseId || '—'}</code></td>
+        <td>${item.expenseRptName}</td>
+        <td>${item.hasAttachment === null ? '—' : item.hasAttachment ? 'true' : 'false'}</td>
+        <td><b>${item.attachCount === null ? 'N/A' : item.attachCount}</b></td>
+        <td>${badge}</td>
+      `;
+      body.appendChild(tr);
+    });
+
+    document.getElementById('resultsFoot').innerHTML = `
+      <tr>
+        <td colspan="5" style="text-align:right;padding-right:16px">Total Attachments Across All Records:</td>
+        <td>${totalAttach}</td>
+        <td></td>
+      </tr>
+    `;
+
+    document.getElementById('resultsCard').classList.remove('hidden');
+  }
+
+  // ── EXPORT CSV ────────────────────────────────────────────────
+  function exportCSV() {
+    const inv = document.getElementById('invoiceNum').value.trim();
+    const rows = [['Billing Item ID','Expense ID','Expense Report Name','HasAttachment Flag','Actual Count','Match']];
+    let total = 0;
+    lastResults.forEach(r => {
+      const match = r.attachCount === null ? 'N/A' : (r.hasAttachment === true) === (r.attachCount > 0) ? 'OK' : 'MISMATCH';
+      if (r.attachCount) total += r.attachCount;
+      rows.push([r.itemId, r.expenseId, r.expenseRptName, r.hasAttachment, r.attachCount === null ? 'N/A' : r.attachCount, match]);
+    });
+    rows.push(['','','','','Total Attachments:', total]);
+    const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+    a.download = `invoice_${inv}_attachments.csv`;
+    a.click();
+  }
+
+  // ── HELPERS ───────────────────────────────────────────────────
+  function setProgress(msg) {
+    const el = document.getElementById('progress');
+    el.innerHTML = msg ? `<span class="spinner"></span> ${msg}` : '';
+    el.classList.toggle('hidden', !msg);
+  }
+  function showAuthError(msg) {
+    const e = document.getElementById('authError');
+    e.textContent = msg;
+    e.classList.remove('hidden');
+  }
+  function showQueryError(msg) {
+    const e = document.getElementById('queryError');
+    e.textContent = msg;
+    e.classList.remove('hidden');
+  }
+</script>
+</body>
+</html>
